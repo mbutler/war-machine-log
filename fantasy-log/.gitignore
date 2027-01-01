@@ -8,6 +8,10 @@ simulation.log
 # Build output
 dist/
 
+# 2026 campaign archive is stored in the repo
+!archive/
+!archive/**
+
 # OS files
 .DS_Store
 Thumbs.db

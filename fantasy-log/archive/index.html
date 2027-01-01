@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Ghost Campaign</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-row">
+                <div>
+                    <h1>THE GHOST CAMPAIGN</h1>
+                    <h2>A BECMI event log</h2>
+                </div>
+                <div class="header-tools">
+                    <div class="entity-filter">
+                        <input type="text" id="entitySearch" placeholder="Filter by entity..." />
+                        <a href="#" class="clear-filter" id="clearFilter" title="Clear filter" hidden>×</a>
+                    </div>
+                    <div class="export-buttons">
+                        <a href="data/world.json" class="export-btn" title="Download world.json" download>World</a>
+                        <a href="data/events.jsonl" class="export-btn" title="Download events.jsonl" download>Events</a>
+                    </div>
+                </div>
+            </div>
+            <div class="meta" id="meta">
+                <span><span class="dot">●</span> <span id="archetype">…</span></span>
+                <span id="settlementCount">… settlements</span>
+                <span id="partyCount">… parties</span>
+                <span id="seedLabel">Seed: …</span>
+                <span class="status status-archived" title="Static archive of the 2026 campaign">● Archived 2026</span>
+            </div>
+        </header>
+
+        <div class="error" id="error" hidden></div>
+        <div class="filter-active" id="filterActive" hidden>
+            <span class="filter-label">Showing events matching: <strong id="filterTerm"></strong></span>
+            <span class="filter-count" id="filterCount"></span>
+        </div>
+
+        <div class="events" id="events">
+            <div class="event">
+                <div class="event-meta">
+                    <div class="time">—</div>
+                    <div class="category">system</div>
+                </div>
+                <div class="content">
+                    <div class="summary">Loading the 2026 chronicle…</div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <div class="footer-inner">
+                <div class="footer-row">
+                    <span id="showingLabel">Loading…</span>
+                    <span class="footer-controls">
+                        <label for="order">Order:</label>
+                        <select id="order">
+                            <option value="newest">Newest First</option>
+                            <option value="oldest">Oldest First (Jan 1)</option>
+                        </select>
+                        <label for="perPage">Per page:</label>
+                        <select id="perPage">
+                            <option value="20">20</option>
+                            <option value="50" selected>50</option>
+                            <option value="100">100</option>
+                            <option value="200">200</option>
+                            <option value="500">500</option>
+                        </select>
+                    </span>
+                </div>
+                <div class="pagination" id="pagination" hidden></div>
+            </div>
+        </footer>
+    </div>
+
+    <div id="tooltip" class="custom-tooltip"></div>
+    <script src="app.js"></script>
+</body>
+</html>
