@@ -16,15 +16,24 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 const state = {
   world: null,
   allEvents: [],
   filtered: [],
   pageEvents: [],
+  yearStats: null,
   limit: 50,
   page: 1,
   order: 'newest',
   entity: '',
+  view: 'chronicle',
+  category: '',
+  month: '',
+  location: '',
+  injuredOnly: false,
+  discoverOnly: false,
 };
 
 function ordinal(n) {
@@ -91,6 +100,29 @@ function matchesEntity(event, filterLower) {
   if (String(event.summary || '').toLowerCase().includes(filterLower)) return true;
   if (String(event.details || '').toLowerCase().includes(filterLower)) return true;
   return false;
+}
+
+function isDiscovery(event) {
+  return /\bdiscovers\b/i.test(event.summary || '');
+}
+
+function eventMonth(event) {
+  return String(event.worldTime || '').slice(0, 7);
+}
+
+function hasActiveFilters() {
+  return Boolean(state.entity || state.category || state.month || state.location || state.injuredOnly || state.discoverOnly);
+}
+
+function filterSummary() {
+  const parts = [];
+  if (state.entity) parts.push(`“${state.entity}”`);
+  if (state.category) parts.push(state.category);
+  if (state.month) parts.push(MONTHS[Number(state.month.slice(5, 7)) - 1]);
+  if (state.location) parts.push(state.location);
+  if (state.injuredOnly) parts.push('injured');
+  if (state.discoverOnly) parts.push('discoveries');
+  return parts.join(' · ');
 }
 
 function getNPCByName(world, name) {
@@ -409,14 +441,26 @@ function readParams() {
   state.page = Math.max(1, Number(params.get('page') || 1) || 1);
   state.order = params.get('order') === 'oldest' ? 'oldest' : 'newest';
   state.entity = (params.get('entity') || '').trim();
+  state.view = params.get('view') === 'year' ? 'year' : 'chronicle';
+  state.category = (params.get('category') || '').trim();
+  state.month = /^\d{4}-\d{2}$/.test(params.get('month') || '') ? params.get('month') : '';
+  state.location = (params.get('location') || '').trim();
+  state.injuredOnly = params.get('injured') === '1';
+  state.discoverOnly = params.get('discovers') === '1';
 }
 
 function writeParams() {
   const params = new URLSearchParams();
+  if (state.view !== 'chronicle') params.set('view', state.view);
   if (state.limit !== 50) params.set('limit', String(state.limit));
   if (state.page !== 1) params.set('page', String(state.page));
   if (state.order !== 'newest') params.set('order', state.order);
   if (state.entity) params.set('entity', state.entity);
+  if (state.category) params.set('category', state.category);
+  if (state.month) params.set('month', state.month);
+  if (state.location) params.set('location', state.location);
+  if (state.injuredOnly) params.set('injured', '1');
+  if (state.discoverOnly) params.set('discovers', '1');
   const query = params.toString();
   const next = query ? `${window.location.pathname}?${query}` : window.location.pathname;
   window.history.replaceState(null, '', next);
@@ -433,8 +477,12 @@ function applyFilters() {
   if (state.entity) {
     const filterLower = state.entity.toLowerCase();
     events = events.filter((event) => matchesEntity(event, filterLower));
-
   }
+  if (state.category) events = events.filter((event) => event.category === state.category);
+  if (state.month) events = events.filter((event) => eventMonth(event) === state.month);
+  if (state.location) events = events.filter((event) => event.location === state.location);
+  if (state.injuredOnly) events = events.filter((event) => event.injured === true);
+  if (state.discoverOnly) events = events.filter((event) => isDiscovery(event));
   state.filtered = events;
   const totalPages = Math.max(1, Math.ceil(events.length / state.limit));
   state.page = Math.min(state.page, totalPages);
@@ -461,7 +509,7 @@ function renderEvents() {
           <div class="category">system</div>
         </div>
         <div class="content">
-          <div class="summary">${state.entity ? 'No events match that filter.' : 'No events in this archive.'}</div>
+          <div class="summary">${hasActiveFilters() ? 'No events match that filter.' : 'No events in this archive.'}</div>
         </div>
       </div>`;
     return;
@@ -472,11 +520,11 @@ function renderEvents() {
     const color = CATEGORY_COLORS[cat] || '#94a3b8';
     const tooltip = glimpseFor(event);
     const location = event.location
-      ? `<span class="location">${escapeHtml(event.location)}:</span> `
+      ? `<a href="#" class="location location-link" data-location="${escapeHtml(event.location)}">${escapeHtml(event.location)}</a>: `
       : '';
     const details = event.details ? `<div class="details">${escapeHtml(event.details)}</div>` : '';
     const actors = event.actors?.length
-      ? `<div class="actors">${escapeHtml(event.actors.join(', '))}</div>`
+      ? `<div class="actors">${event.actors.map((actor) => `<a href="#" class="actor-link" data-actor="${escapeHtml(actor)}">${escapeHtml(actor)}</a>`).join(', ')}</div>`
       : '';
     return `
       <div class="event">
@@ -536,10 +584,15 @@ function renderFilter() {
   const clear = document.getElementById('clearFilter');
   const input = document.getElementById('entitySearch');
   input.value = state.entity;
-  if (state.entity) {
+  document.getElementById('categoryFilter').value = state.category;
+  document.getElementById('monthFilter').value = state.month;
+  document.getElementById('locationFilter').value = state.location;
+  document.getElementById('injuredFilter').checked = state.injuredOnly;
+  document.getElementById('discoverFilter').checked = state.discoverOnly;
+  if (hasActiveFilters()) {
     box.hidden = false;
-    clear.hidden = false;
-    document.getElementById('filterTerm').textContent = state.entity;
+    clear.hidden = !state.entity;
+    document.getElementById('filterTerm').textContent = filterSummary();
     const n = state.filtered.length;
     document.getElementById('filterCount').textContent = `${n} result${n === 1 ? '' : 's'}`;
   } else {
@@ -548,10 +601,28 @@ function renderFilter() {
   }
 }
 
+function renderViewChrome() {
+  const year = state.view === 'year';
+  document.getElementById('events').hidden = year;
+  document.getElementById('yearView').hidden = !year;
+  document.getElementById('filterBar').hidden = year;
+  document.getElementById('filterActive').hidden = year || !hasActiveFilters();
+  document.getElementById('chronicleControls').hidden = year;
+  document.getElementById('pagination').hidden = year || document.getElementById('pagination').hidden;
+  document.getElementById('viewChronicle').classList.toggle('active', !year);
+  document.getElementById('viewYear').classList.toggle('active', year);
+}
+
 function render() {
   applyFilters();
   writeParams();
   renderMeta();
+  renderViewChrome();
+  if (state.view === 'year') {
+    renderYear();
+    document.getElementById('showingLabel').textContent = '2026 year review · seed gator';
+    return;
+  }
   renderFilter();
   renderEvents();
   renderPagination();
@@ -631,6 +702,188 @@ function bindTooltips() {
   });
 }
 
+function barRows(labels, values) {
+  const max = Math.max(...values, 1);
+  return labels.map((label, i) => {
+    const value = values[i] || 0;
+    const width = Math.max(2, Math.round((value / max) * 100));
+    return `<div class="bar-row"><span class="bar-label">${escapeHtml(label)}</span><span class="bar-track"><span class="bar-fill" style="width:${width}%"></span></span><span class="bar-value">${value.toLocaleString()}</span></div>`;
+  }).join('');
+}
+
+function computeYearStats() {
+  const monthCounts = Array(12).fill(0);
+  const injuryCounts = Array(12).fill(0);
+  const discoveryCounts = Array(12).fill(0);
+  const categoryCounts = {};
+  const locationCounts = {};
+  const bands = {};
+  for (const event of state.allEvents) {
+    const monthIndex = Number(String(event.worldTime || '').slice(5, 7)) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) {
+      monthCounts[monthIndex] += 1;
+      if (event.injured === true) injuryCounts[monthIndex] += 1;
+      if (isDiscovery(event)) discoveryCounts[monthIndex] += 1;
+    }
+    const cat = event.category || 'system';
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+    if (event.location) locationCounts[event.location] = (locationCounts[event.location] || 0) + 1;
+    for (const actor of event.actors || []) {
+      if (!/'s Band$/.test(actor) && actor !== 'The Grim Wolves') continue;
+      if (!bands[actor]) bands[actor] = { name: actor, events: 0, first: event.worldTime, last: event.worldTime };
+      bands[actor].events += 1;
+      bands[actor].last = event.worldTime;
+    }
+  }
+  const partyByName = {};
+  for (const party of state.world?.parties || []) partyByName[party.name] = party;
+  const landmarkByBand = {};
+  const landmarkMonths = Array(12).fill(0);
+  for (const landmark of state.world?.landmarks || []) {
+    const monthIndex = Number(String(landmark.discoveryDate || '').slice(5, 7)) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) landmarkMonths[monthIndex] += 1;
+    const who = landmark.discoveredBy || 'Unknown';
+    landmarkByBand[who] = (landmarkByBand[who] || 0) + 1;
+  }
+  const bandRows = Object.values(bands)
+    .map((band) => ({
+      ...band,
+      fame: partyByName[band.name]?.fame ?? 0,
+      landmarks: landmarkByBand[band.name] || 0,
+      wounded: Boolean(partyByName[band.name]?.wounded),
+    }))
+    .sort((a, b) => b.events - a.events);
+  const settlements = (state.world?.settlements || []).map((settlement) => ({
+    name: settlement.name,
+    events: locationCounts[settlement.name] || 0,
+    population: settlement.population,
+    mood: settlement.mood,
+  })).sort((a, b) => b.events - a.events);
+  return {
+    monthCounts,
+    injuryCounts,
+    discoveryCounts,
+    landmarkMonths,
+    categoryCounts,
+    bandRows,
+    settlements,
+    injuries: injuryCounts.reduce((sum, n) => sum + n, 0),
+    discoveries: discoveryCounts.reduce((sum, n) => sum + n, 0),
+  };
+}
+
+function renderYear() {
+  if (!state.yearStats) state.yearStats = computeYearStats();
+  const stats = state.yearStats;
+  const world = state.world || {};
+  const openThreads = (world.storyThreads || []).filter((thread) => !thread.resolved);
+  const closedThreads = (world.storyThreads || []).filter((thread) => thread.resolved);
+  const weapons = world.legendaryState?.weapons || [];
+  const burials = world.dynastyState?.burials || [];
+  const extinctions = world.ecologyState?.extinctions || [];
+  const prophecies = world.legendaryState?.prophecies || [];
+  const categoryOrder = ['road', 'town', 'faction', 'system', 'weather', 'dungeon'];
+  const categoryLabels = categoryOrder.filter((cat) => stats.categoryCounts[cat]);
+  const categoryValues = categoryLabels.map((cat) => stats.categoryCounts[cat]);
+
+  document.getElementById('yearView').innerHTML = `
+    <div class="year-stats">
+      <div class="year-stat"><div class="stat-value">${state.allEvents.length.toLocaleString()}</div><div class="stat-label">Events in 2026</div></div>
+      <div class="year-stat"><div class="stat-value">${(world.landmarks || []).length.toLocaleString()}</div><div class="stat-label">Landmarks discovered</div></div>
+      <div class="year-stat"><div class="stat-value">${stats.bandRows.length}</div><div class="stat-label">Bands that appeared</div></div>
+      <div class="year-stat"><div class="stat-value">${stats.injuries.toLocaleString()}</div><div class="stat-label">Injury events</div></div>
+    </div>
+
+    <section class="year-section">
+      <h3>Events by month</h3>
+      <p class="year-note">The chronicle grew from 3,050 events in February to 9,727 in December.</p>
+      ${barRows(MONTH_SHORT, stats.monthCounts)}
+    </section>
+
+    <section class="year-section">
+      <h3>Landmarks discovered by month</h3>
+      <p class="year-note">1,806 named places were found. December alone added 323.</p>
+      ${barRows(MONTH_SHORT, stats.landmarkMonths)}
+    </section>
+
+    <section class="year-section">
+      <h3>Events by category</h3>
+      ${barRows(categoryLabels, categoryValues)}
+    </section>
+
+    <section class="year-section">
+      <h3>Settlements</h3>
+      <p class="year-note">Windleigh and Azmarin carried most of the late-year traffic. Every town ended the year in a sour mood.</p>
+      <table class="year-table">
+        <thead><tr><th>Place</th><th class="num">Events</th><th class="num">Population</th><th class="num">Mood</th></tr></thead>
+        <tbody>
+          ${stats.settlements.map((row) => `<tr><td><a href="#" class="location-link" data-location="${escapeHtml(row.name)}">${escapeHtml(row.name)}</a></td><td class="num">${row.events.toLocaleString()}</td><td class="num">${row.population}</td><td class="num">${row.mood}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="year-section">
+      <h3>Bands</h3>
+      <p class="year-note">Barbary's Band led the year in events, fame, and landmarks. New companies kept arriving through Christmas week.</p>
+      <table class="year-table">
+        <thead><tr><th>Band</th><th>First seen</th><th class="num">Events</th><th class="num">Landmarks</th><th class="num">Fame</th></tr></thead>
+        <tbody>
+          ${stats.bandRows.map((row) => `<tr><td><a href="#" class="actor-link" data-actor="${escapeHtml(row.name)}">${escapeHtml(row.name)}</a></td><td>${escapeHtml(formatWorldDate(row.first).replace(/ \d{2}:\d{2}$/, ''))}</td><td class="num">${row.events.toLocaleString()}</td><td class="num">${row.landmarks}</td><td class="num">${row.fame}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="year-section">
+      <h3>Injury events by month</h3>
+      ${barRows(MONTH_SHORT, stats.injuryCounts)}
+    </section>
+
+    <section class="year-section">
+      <h3>Open story threads at year end</h3>
+      <p class="year-note">${closedThreads.length} threads resolved during the year. ${openThreads.length} were still open on December 31st.</p>
+      <div class="thread-list">
+        ${openThreads.map((thread) => `<div class="thread"><div class="thread-title">${escapeHtml(thread.title || 'Untitled')}</div><div class="thread-meta">${escapeHtml(thread.phase || '')} · tension ${escapeHtml(thread.tension ?? '?')} · ${escapeHtml(thread.location || '')} · ${escapeHtml((thread.actors || []).join(', '))}</div><div class="details">${escapeHtml(thread.summary || '')}</div></div>`).join('')}
+      </div>
+    </section>
+
+    <section class="year-section">
+      <h3>Legendary weapons recovered</h3>
+      <div class="note-list">
+        ${weapons.map((weapon) => `<div class="note"><div class="note-title">${escapeHtml(weapon.name || '')}${weapon.epithet ? `, ${escapeHtml(weapon.epithet)}` : ''}</div><div class="note-meta">${escapeHtml(weapon.owner || 'unclaimed')} · ${escapeHtml(weapon.type || '')}</div></div>`).join('')}
+      </div>
+    </section>
+
+    <section class="year-section">
+      <h3>Deaths recorded in the world</h3>
+      <p class="year-note">No party deaths were flagged in the event log. Six named people were buried, all of old age, between January 4th and February 10th. Sixteen local extinctions were recorded, fifteen of them in the first week of January.</p>
+      <div class="note-list">
+        ${burials.map((burial) => `<div class="note"><div class="note-title">${escapeHtml(burial.npcName || '')}</div><div class="note-meta">${escapeHtml(formatWorldDate(burial.deathDate))} · ${escapeHtml(burial.causeOfDeath || '')} · ${escapeHtml(burial.burialLocation || '')}</div></div>`).join('')}
+      </div>
+    </section>
+
+    <section class="year-section">
+      <h3>Prophecies</h3>
+      <p class="year-note">${prophecies.filter((item) => item.fulfilled).length} of ${prophecies.length} recorded prophecies were fulfilled by year end.</p>
+      <div class="note-list">
+        ${prophecies.slice(0, 8).map((item) => `<div class="note"><div class="note-title">${escapeHtml(item.text || '')}</div><div class="note-meta">${item.fulfilled ? 'Fulfilled' : 'Unfulfilled'} · ${escapeHtml(item.interpretation || '')}</div></div>`).join('')}
+      </div>
+    </section>
+  `;
+}
+
+function populateLocationFilter() {
+  const select = document.getElementById('locationFilter');
+  const locations = [...new Set(state.allEvents.map((event) => event.location).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  select.innerHTML = '<option value="">All places</option>' + locations.map((location) => `<option value="${escapeHtml(location)}">${escapeHtml(location)}</option>`).join('');
+}
+
+function setView(view) {
+  state.view = view === 'year' ? 'year' : 'chronicle';
+  state.page = 1;
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function bindControls() {
   document.getElementById('order').addEventListener('change', (e) => {
     state.order = e.target.value === 'oldest' ? 'oldest' : 'newest';
@@ -647,6 +900,7 @@ function bindControls() {
       e.preventDefault();
       state.entity = e.target.value.trim();
       state.page = 1;
+      state.view = 'chronicle';
       render();
     }
   });
@@ -655,6 +909,56 @@ function bindControls() {
     state.entity = '';
     state.page = 1;
     render();
+  });
+  document.getElementById('categoryFilter').addEventListener('change', (e) => {
+    state.category = e.target.value;
+    state.page = 1;
+    render();
+  });
+  document.getElementById('monthFilter').addEventListener('change', (e) => {
+    state.month = e.target.value;
+    state.page = 1;
+    render();
+  });
+  document.getElementById('locationFilter').addEventListener('change', (e) => {
+    state.location = e.target.value;
+    state.page = 1;
+    render();
+  });
+  document.getElementById('injuredFilter').addEventListener('change', (e) => {
+    state.injuredOnly = e.target.checked;
+    state.page = 1;
+    render();
+  });
+  document.getElementById('discoverFilter').addEventListener('change', (e) => {
+    state.discoverOnly = e.target.checked;
+    state.page = 1;
+    render();
+  });
+  document.querySelector('.view-nav').addEventListener('click', (e) => {
+    const link = e.target.closest('[data-view]');
+    if (!link) return;
+    e.preventDefault();
+    setView(link.getAttribute('data-view'));
+  });
+  document.body.addEventListener('click', (e) => {
+    const actor = e.target.closest('[data-actor]');
+    if (actor) {
+      e.preventDefault();
+      state.entity = actor.getAttribute('data-actor') || '';
+      state.view = 'chronicle';
+      state.page = 1;
+      render();
+      return;
+    }
+    const location = e.target.closest('[data-location]');
+    if (location) {
+      e.preventDefault();
+      state.location = location.getAttribute('data-location') || '';
+      state.view = 'chronicle';
+      state.page = 1;
+      render();
+    }
   });
   document.getElementById('pagination').addEventListener('click', (e) => {
     const link = e.target.closest('[data-page]');
@@ -678,6 +982,7 @@ async function main() {
     if (!eventsRes.ok) throw new Error('Could not load events.jsonl');
     state.world = await worldRes.json();
     state.allEvents = parseJsonl(await eventsRes.text());
+    populateLocationFilter();
     render();
   } catch (err) {
     const error = document.getElementById('error');

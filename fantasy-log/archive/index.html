@@ -32,11 +32,52 @@
                 <span id="seedLabel">Seed: …</span>
                 <span class="status status-archived" title="Static archive of the 2026 campaign">● Archived 2026</span>
             </div>
+            <nav class="view-nav" aria-label="Archive views">
+                <a href="#" class="view-link" data-view="chronicle" id="viewChronicle">Chronicle</a>
+                <a href="#" class="view-link" data-view="year" id="viewYear">Year</a>
+            </nav>
         </header>
 
         <div class="error" id="error" hidden></div>
+        <div class="filter-bar" id="filterBar">
+            <label>Category
+                <select id="categoryFilter">
+                    <option value="">All</option>
+                    <option value="road">Road</option>
+                    <option value="town">Town</option>
+                    <option value="faction">Faction</option>
+                    <option value="dungeon">Dungeon</option>
+                    <option value="weather">Weather</option>
+                    <option value="system">System</option>
+                </select>
+            </label>
+            <label>Month
+                <select id="monthFilter">
+                    <option value="">All 2026</option>
+                    <option value="2026-01">January</option>
+                    <option value="2026-02">February</option>
+                    <option value="2026-03">March</option>
+                    <option value="2026-04">April</option>
+                    <option value="2026-05">May</option>
+                    <option value="2026-06">June</option>
+                    <option value="2026-07">July</option>
+                    <option value="2026-08">August</option>
+                    <option value="2026-09">September</option>
+                    <option value="2026-10">October</option>
+                    <option value="2026-11">November</option>
+                    <option value="2026-12">December</option>
+                </select>
+            </label>
+            <label>Place
+                <select id="locationFilter">
+                    <option value="">All places</option>
+                </select>
+            </label>
+            <label class="check-filter"><input type="checkbox" id="injuredFilter" /> Injured</label>
+            <label class="check-filter"><input type="checkbox" id="discoverFilter" /> Discoveries</label>
+        </div>
         <div class="filter-active" id="filterActive" hidden>
-            <span class="filter-label">Showing events matching: <strong id="filterTerm"></strong></span>
+            <span class="filter-label">Showing <strong id="filterTerm"></strong></span>
             <span class="filter-count" id="filterCount"></span>
         </div>
 
@@ -52,11 +93,13 @@
             </div>
         </div>
 
+        <div class="year-view" id="yearView" hidden></div>
+
         <footer>
             <div class="footer-inner">
                 <div class="footer-row">
                     <span id="showingLabel">Loading…</span>
-                    <span class="footer-controls">
+                    <span class="footer-controls" id="chronicleControls">
                         <label for="order">Order:</label>
                         <select id="order">
                             <option value="newest">Newest First</option>
